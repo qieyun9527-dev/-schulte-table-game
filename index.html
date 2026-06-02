@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>舒尔特表注意力训练</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #18181b;
+    color: #e4e4e7;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Header */
+  .header {
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .header h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  /* Timer bar */
+  .timer-container {
+    width: 140px;
+    text-align: right;
+  }
+
+  .timer-label {
+    font-size: 12px;
+    color: #a1a1aa;
+    margin-bottom: 4px;
+  }
+
+  .timer-bar-bg {
+    width: 100%;
+    height: 8px;
+    background: #3f3f46;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .timer-bar-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 4px;
+    transition: width 0.1s linear, background-color 0.3s ease;
+  }
+
+  .timer-text {
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+
+  /* Target hint */
+  .target-hint {
+    width: 100%;
+    max-width: 520px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 500;
+    color: #d4d4d8;
+    margin-bottom: 16px;
+    min-height: 28px;
+  }
+
+  .target-hint span {
+    font-weight: 700;
+    color: #60a5fa;
+    font-size: 22px;
+  }
+
+  /* Grid */
+  .grid-wrapper {
+    width: 100%;
+    max-width: 520px;
+    aspect-ratio: 1 / 1;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+  }
+
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #27272a;
+    border-radius: 10px;
+    font-size: clamp(20px, 6vw, 32px);
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.2s ease;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    position: relative;
+  }
+
+  .cell.disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    filter: grayscale(0.6);
+  }
+
+  .cell.correct {
+    animation: popCorrect 0.25s ease forwards;
+  }
+
+  @keyframes popCorrect {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.08); }
+    100% { transform: scale(1); }
+  }
+
+  .cell.wrong {
+    animation: shake 0.2s ease;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%      { transform: translateX(-5px); }
+    40%      { transform: translateX(5px); }
+    60%      { transform: translateX(-4px); }
+    80%      { transform: translateX(4px); }
+  }
+
+  /* Modal overlay */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+  }
+
+  .modal-overlay.show {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .modal {
+    background: #27272a;
+    border-radius: 16px;
+    padding: 36px 40px;
+    text-align: center;
+    max-width: 380px;
+    width: 90%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    transform: translateY(20px);
+    transition: transform 0.3s ease;
+  }
+
+  .modal-overlay.show .modal {
+    transform: translateY(0);
+  }
+
+  .modal-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+  }
+
+  .modal h2 {
+    font-size: 24px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .modal p {
+    font-size: 16px;
+    color: #a1a1aa;
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+
+  .modal-time {
+    font-size: 32px;
+    font-weight: 700;
+    color: #60a5fa;
+    margin-bottom: 8px;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-block;
+    padding: 12px 32px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    background: #2563eb;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.1s ease;
+    outline: none;
+  }
+
+  .btn:hover { background: #1d4ed8; }
+  .btn:active { transform: scale(0.97); }
+
+  .footer-actions {
+    margin-top: 24px;
+    text-align: center;
+  }
+
+  /* Responsive */
+  @media (max-width: 560px) {
+    .grid { gap: 5px; }
+    .header h1 { font-size: 18px; }
+    .timer-container { width: 100px; }
+    .modal { padding: 28px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <h1>舒尔特表注意力训练</h1>
+  <div class="timer-container">
+    <div class="timer-label">剩余时间</div>
+    <div class="timer-bar-bg">
+      <div class="timer-bar-fill" id="timerBar"></div>
+    </div>
+    <div class="timer-text" id="timerText">30.0s</div>
+  </div>
+</div>
+
+<!-- Target hint -->
+<div class="target-hint" id="targetHint">请点击 <span id="targetNum">1</span></div>
+
+<!-- Grid -->
+<div class="grid-wrapper">
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- Footer button -->
+<div class="footer-actions">
+  <button class="btn" id="startBtn">开始游戏</button>
+</div>
+
+<!-- Success Modal -->
+<div class="modal-overlay" id="successModal">
+  <div class="modal">
+    <div class="modal-icon">&#127881;</div>
+    <h2>挑战成功！</h2>
+    <div class="modal-time" id="successTime">--</div>
+    <p>你已成功按顺序点击完所有数字<br>表现非常出色！</p>
+    <button class="btn" id="restartSuccessBtn">再玩一次</button>
+  </div>
+</div>
+
+<!-- Fail Modal -->
+<div class="modal-overlay" id="failModal">
+  <div class="modal">
+    <div class="modal-icon">&#128534;</div>
+    <h2>时间到！</h2>
+    <p>很遗憾，你没有在30秒内完成挑战<br>别灰心，再试一次吧！</p>
+    <button class="btn" id="restartFailBtn">重新开始</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // --- Constants ---
+  const GRID_SIZE = 5;
+  const TOTAL_NUMS = GRID_SIZE * GRID_SIZE; // 25
+  const GAME_DURATION = 30; // seconds
+  const TIMER_UPDATE_INTERVAL = 100; // ms
+
+  // Brighter colors for cells (visible on dark background)
+  const CELL_COLORS = [
+    '#fca5a5','#f87171','#fdba74','#fcd34d',
+    '#86efac','#6ee7b7','#67e8f9','#93c5fd',
+    '#a5b4fc','#c4b5fd','#f0abfc','#f9a8d4',
+    '#7dd3fc','#5eead4','#bef264','#fdba14',
+    '#d8b4fe','#f472b6','#2dd4bf','#a3e635',
+    '#fb923c','#38bdf8','#e879f9','#f87171',
+    '#818cf8'
+  ];
+
+  // --- State ---
+  let state = 'unstarted'; // unstarted | playing | success | failed
+  let currentTarget = 1;
+  let timeLeft = GAME_DURATION;
+  let timerInterval = null;
+  let startTime = 0;
+  let cells = []; // DOM elements
+
+  // --- DOM refs ---
+  const gridEl = document.getElementById('grid');
+  const targetHint = document.getElementById('targetHint');
+  const targetNumEl = document.getElementById('targetNum');
+  const startBtn = document.getElementById('startBtn');
+  const timerBar = document.getElementById('timerBar');
+  const timerText = document.getElementById('timerText');
+  const successModal = document.getElementById('successModal');
+  const failModal = document.getElementById('failModal');
+  const restartSuccessBtn = document.getElementById('restartSuccessBtn');
+  const restartFailBtn = document.getElementById('restartFailBtn');
+  const successTimeEl = document.getElementById('successTime');
+
+  // Fisher-Yates shuffle
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  // Build grid
+  function buildGrid() {
+    gridEl.innerHTML = '';
+    cells = [];
+    const nums = Array.from({length: TOTAL_NUMS}, (_, i) => i + 1);
+    shuffle(nums);
+
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const idx = r * GRID_SIZE + c;
+        const val = nums[idx];
+        const cell = document.createElement('div');
+        cell.className = 'cell disabled';
+        cell.textContent = val;
+    cell.style.color = CELL_COLORS[val - 1];
+        cell.dataset.num = val;
+        gridEl.appendChild(cell);
+        cells.push(cell);
+      }
+    }
+  }
+
+  // Reset hint
+  function resetHint() {
+    targetNumEl.textContent = currentTarget;
+  }
+
+  // Update timer bar color
+  function updateTimerBar() {
+    const pct = (timeLeft / GAME_DURATION) * 100;
+    timerBar.style.width = pct + '%';
+    timerText.textContent = timeLeft.toFixed(1) + 's';
+
+    if (pct > 50) {
+      timerBar.style.backgroundColor = '#22c55e';
+    } else if (pct > 25) {
+      timerBar.style.backgroundColor = '#eab308';
+    } else {
+      timerBar.style.backgroundColor = '#ef4444';
+    }
+  }
+
+  // Start timer
+  function startTimer() {
+    startTime = Date.now();
+    timeLeft = GAME_DURATION;
+    updateTimerBar();
+
+    timerInterval = setInterval(function() {
+      const elapsed = (Date.now() - startTime) / 1000;
+      timeLeft = Math.max(0, GAME_DURATION - elapsed);
+
+      if (timeLeft <= 0) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        onTimeout();
+        return;
+      }
+
+      updateTimerBar();
+    }, TIMER_UPDATE_INTERVAL);
+  }
+
+  // Stop timer
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  // Show modal
+  function showModal(modal) {
+    setTimeout(function() {
+      modal.classList.add('show');
+    }, 100);
+  }
+
+  function hideAllModals() {
+    successModal.classList.remove('show');
+    failModal.classList.remove('show');
+  }
+
+  // On timeout
+  function onTimeout() {
+    state = 'failed';
+    setGridDisabled(true);
+    targetHint.textContent = '超时了！';
+    showModal(failModal);
+  }
+
+  // On success
+  function onSuccess() {
+    state = 'success';
+    stopTimer();
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    successTimeEl.textContent = elapsed + 's';
+    targetHint.textContent = '挑战成功！';
+    showModal(successModal);
+  }
+
+  // Handle click
+  function handleCellClick(e) {
+    if (state !== 'playing') return;
+
+    const cell = e.currentTarget;
+    const num = parseInt(cell.dataset.num, 10);
+
+    if (num === currentTarget) {
+      // Correct
+      cell.classList.add('correct');
+      cell.style.backgroundColor = '#166534';
+      cell.style.color = '#86efac';
+
+      currentTarget++;
+      if (currentTarget > TOTAL_NUMS) {
+        onSuccess();
+      } else {
+        resetHint();
+      }
+    } else {
+      // Wrong
+      cell.classList.add('wrong');
+      cell.style.color = '#fca5a5';
+      setTimeout(function() {
+        cell.classList.remove('wrong');
+      }, 200);
+    }
+  }
+
+  // Enable/disable grid
+  function setGridDisabled(disabled) {
+    cells.forEach(function(c) {
+      c.classList.toggle('disabled', disabled);
+    });
+  }
+
+  // Start game
+  function startGame() {
+    stopTimer();
+    hideAllModals();
+
+    state = 'playing';
+    currentTarget = 1;
+    buildGrid();
+    resetHint();
+    setGridDisabled(false);
+    startTimer();
+  }
+
+  // --- Event listeners ---
+  gridEl.addEventListener('click', function(e) {
+    const cell = e.target.closest('.cell');
+    if (!cell || cell.classList.contains('disabled')) return;
+    handleCellClick({ currentTarget: cell });
+  });
+
+  startBtn.addEventListener('click', startGame);
+  restartSuccessBtn.addEventListener('click', startGame);
+  restartFailBtn.addEventListener('click', startGame);
+
+  // --- Init ---
+  buildGrid();
+  resetHint();
+
+})();
+</script>
+</body>
+</html>
